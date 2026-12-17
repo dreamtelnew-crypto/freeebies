@@ -20,6 +20,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { GitHubSyncState, PollingIntervalOption } from '../hooks/useGitHubDataPoller';
 import { LinkItem, Category } from '../types/fmhy';
 import { useToast } from '../context/ToastContext';
+import { parseGitHubSourceInput } from '../utils/githubRepoSync';
 
 interface GitHubSyncModalProps {
   isOpen: boolean;
@@ -241,12 +242,12 @@ export const GitHubSyncModal: React.FC<GitHubSyncModalProps> = ({
                       Auto-Sync GitHub Repositories
                     </h4>
                     <a
-                      href={`https://github.com/${repoUsername}?tab=repositories`}
+                      href={parseGitHubSourceInput(repoUsername).profileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 truncate"
                     >
-                      <span>github.com/{repoUsername}?tab=repositories</span>
+                      <span>{parseGitHubSourceInput(repoUsername).displayLabel}</span>
                       <ExternalLink className="w-3 h-3 shrink-0" />
                     </a>
                   </div>
@@ -285,8 +286,8 @@ export const GitHubSyncModal: React.FC<GitHubSyncModalProps> = ({
                   type="text"
                   value={usernameInput}
                   onChange={(e) => setUsernameInput(e.target.value)}
-                  placeholder="steveyout"
-                  aria-label="GitHub username or organization"
+                  placeholder="steveyout or https://github.com/owner/repo"
+                  aria-label="GitHub username, user URL, or repository URL"
                   className="flex-1 min-w-[140px] px-3 py-1.5 text-xs font-mono rounded-xl bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-800 text-slate-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
                 <button
@@ -294,7 +295,7 @@ export const GitHubSyncModal: React.FC<GitHubSyncModalProps> = ({
                   disabled={syncState.isSyncing}
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-bold text-xs transition-colors disabled:opacity-50"
                 >
-                  Sync User
+                  Sync Source
                 </button>
                 {repoUsername !== 'steveyout' && (
                   <button
@@ -309,6 +310,30 @@ export const GitHubSyncModal: React.FC<GitHubSyncModalProps> = ({
                   </button>
                 )}
               </form>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                <span className="text-emerald-800/80 dark:text-emerald-300/80">Presets:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUsernameInput('steveyout');
+                    onUpdateRepoUsername('steveyout');
+                  }}
+                  className="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60"
+                >
+                  @steveyout (193 repos)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUsernameInput('dreamtelnew-crypto/fmhy-live');
+                    onUpdateRepoUsername('dreamtelnew-crypto/fmhy-live');
+                  }}
+                  className="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60"
+                >
+                  dreamtelnew-crypto/fmhy-live
+                </button>
+              </div>
 
               <label className="flex items-center justify-between gap-2 text-xs text-emerald-900 dark:text-emerald-200 cursor-pointer pt-1">
                 <span className="flex items-center gap-1.5 font-mono text-[11px]">

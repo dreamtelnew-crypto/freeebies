@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { LinkItem } from '../types/fmhy';
-import { fetchGitHubUserRepositories } from '../utils/githubRepoSync';
+import {
+  fetchGitHubUserRepositories,
+  fetchSteveyoutSnapshotFallback,
+  parseGitHubSourceInput,
+} from '../utils/githubRepoSync';
 
 export type PollingIntervalOption = 30 | 60 | 120 | 300 | 0; // seconds, 0 = manual only
 
@@ -191,7 +195,14 @@ export const useGitHubDataPoller = (
             });
 
             if (repoResult.rateLimited && repoResult.items.length === 0) {
-              syncError = 'GitHub API rate limit reached; showing cached repositories.';
+              if (nextRepoItems.length === 0 && parseGitHubSourceInput(targetUsername).owner.toLowerCase() === 'steveyout') {
+                nextRepoItems = await fetchSteveyoutSnapshotFallback(targetOnlyHomepage);
+                setSyncedRepoItems(nextRepoItems);
+              }
+              syncError =
+                nextRepoItems.length > 0
+                  ? null
+                  : 'GitHub API rate limit reached; try again later or sync a repo URL directly.';
             } else {
               const prevIds = new Set(syncedRepoItemsRef.current.map((item) => item.id));
               newlySyncedItems = repoResult.items.filter((item) => !prevIds.has(item.id));
@@ -280,6 +291,19 @@ export const useGitHubDataPoller = (
     }
 
     if (shouldFetchOnMount) {
+      const parsed = parseGitHubSourceInput(repoUsername);
+      if (syncedRepoItemsRef.current.length === 0 && parsed.mode === 'user' && parsed.owner.toLowerCase() === 'steveyout') {
+        fetchSteveyoutSnapshotFallback(onlyWithHomepageRef.current).then((snapshot) => {
+          if (snapshot.length > 0 && syncedRepoItemsRef.current.length === 0) {
+            setSyncedRepoItems(snapshot);
+            setSyncState((prev) => ({
+              ...prev,
+              liveReposCount: snapshot.length,
+              lastCommitSha: prev.lastCommitSha || 'snapshot',
+            }));
+          }
+        });
+      }
       fetchGitHubRawData(false);
     }
   }, [autoSyncRepos, repoUsername, fetchGitHubRawData]);
