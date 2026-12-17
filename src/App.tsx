@@ -21,6 +21,7 @@ import { BookmarksDrawer } from './components/BookmarksDrawer';
 import { ReportBrokenModal } from './components/ReportBrokenModal';
 import { LinkHealthAuditModal } from './components/LinkHealthAuditModal';
 import { GitHubSyncModal } from './components/GitHubSyncModal';
+import { AdminPanelModal } from './components/AdminPanelModal';
 import { MarkdownEditorModal } from './components/MarkdownEditorModal';
 import { CategoryResourceDistributionChart } from './components/CategoryResourceDistributionChart';
 import { useGitHubDataPoller } from './hooks/useGitHubDataPoller';
@@ -42,7 +43,22 @@ import { ToastProvider, useToast } from './context/ToastContext';
 import { ThemeSwitcherModal } from './components/ThemeSwitcherModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { getUserVotes, getEffectiveRating } from './utils/ratings';
-import { getLinkHealth } from './utils/linkHealth';
+import { getBrokenReports, getLinkHealth } from './utils/linkHealth';
+import {
+  AdminLiveManifest,
+  PendingSubmission,
+  fetchPublishedLiveManifest,
+  getAdminLinks,
+  getHiddenLinkIds,
+  getItemEdits,
+  getPendingSubmissions,
+  getStarredOverrides,
+  saveAdminLinks,
+  saveHiddenLinkIds,
+  saveItemEdits,
+  savePendingSubmissions,
+  saveStarredOverrides,
+} from './utils/adminStorage';
 import { motion, AnimatePresence } from 'motion/react';
 
 function MainAppContent() {
@@ -90,10 +106,46 @@ function MainAppContent() {
   // Track version to trigger re-renders when markdown files are edited
   const [markdownVersion, setMarkdownVersion] = useState<number>(0);
 
-  // Combine static FMHY categories with parsed repository markdown files (data/*.md), live GitHub repos, remote PR items, and user contributions
+  // Admin & Published Live Links State
+  const [publishedManifest, setPublishedManifest] = useState<AdminLiveManifest | null>(null);
+  const [adminLinks, setAdminLinks] = useState<LinkItem[]>(() => getAdminLinks());
+  const [hiddenIds, setHiddenIds] = useState<string[]>(() => getHiddenLinkIds());
+  const [starredOverrides, setStarredOverrides] = useState<Record<string, boolean>>(() =>
+    getStarredOverrides()
+  );
+  const [itemEdits, setItemEdits] = useState<Record<string, Partial<LinkItem>>>(() =>
+    getItemEdits()
+  );
+  const [pendingSubmissions, setPendingSubmissions] = useState<PendingSubmission[]>(() =>
+    getPendingSubmissions()
+  );
+
+  useEffect(() => {
+    fetchPublishedLiveManifest().then((manifest) => {
+      if (manifest) setPublishedManifest(manifest);
+    });
+  }, []);
+
+  // Combine static FMHY categories with parsed repository markdown files (data/*.md), published/admin live links, live GitHub repos, remote PR items, and user contributions
   const categories: Category[] = useMemo(() => {
     const storedMarkdown = getStoredMarkdownFiles();
-    const allCustomItems = [...remotePrItems, ...syncedRepoItems, ...userContribs];
+    const publishedLinks = publishedManifest?.links || [];
+    const mergedHidden = new Set([...(publishedManifest?.hiddenIds || []), ...hiddenIds]);
+    const mergedStarred = {
+      ...(publishedManifest?.starredOverrides || {}),
+      ...starredOverrides,
+    };
+    const mergedEdits = {
+      ...(publishedManifest?.itemEdits || {}),
+      ...itemEdits,
+    };
+    const allCustomItems = [
+      ...adminLinks,
+      ...publishedLinks,
+      ...remotePrItems,
+      ...syncedRepoItems,
+      ...userContribs,
+    ];
     const normalizeUrl = (url: string) => url.trim().replace(/\/+$/, '').toLowerCase();
 
     return FMHY_CATEGORIES.map((cat) => {
@@ -162,6 +214,17 @@ function MainAppContent() {
         return {
           ...sub,
           items: [...uniqueNewItems, ...sub.items]
+            .filter((item) => !mergedHidden.has(item.id))
+            .map((item) => {
+              const editPatch = mergedEdits[item.id];
+              const overrideStar = mergedStarred[item.id];
+              if (!editPatch && overrideStar === undefined) return item;
+              return {
+                ...item,
+                ...(editPatch || {}),
+                ...(overrideStar !== undefined ? { isStarred: overrideStar } : {}),
+              };
+            }),
         };
       });
 
@@ -170,7 +233,17 @@ function MainAppContent() {
         subcategories: updatedSubcategories
       };
     });
-  }, [userContribs, remotePrItems, syncedRepoItems, markdownVersion]);
+  }, [
+    userContribs,
+    remotePrItems,
+    syncedRepoItems,
+    adminLinks,
+    hiddenIds,
+    starredOverrides,
+    itemEdits,
+    publishedManifest,
+    markdownVersion,
+  ]);
 
   const allCategories = useMemo(() => {
     return [HOME_CATEGORY, ...categories];
@@ -196,6 +269,10 @@ function MainAppContent() {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.replace('#', '');
+      if (hash === 'admin') {
+        setIsAdminPanelOpen(true);
+        return;
+      }
       const found = allCategories.find((c) => c.slug === hash || c.id === hash);
       if (found) {
         setActiveCategoryId(found.id);
@@ -313,7 +390,7 @@ function MainAppContent() {
     });
   };
 
-  // User Add Local Contribution
+  // User Add Local Contribution (also queued in Admin Submissions for moderation/visibility)
   const handleAddLocalContribution = (newItem: LinkItem) => {
     setUserContribs((prev) => {
       const updated = [newItem, ...prev];
@@ -324,6 +401,115 @@ function MainAppContent() {
       }
       return updated;
     });
+    setPendingSubmissions((prev) => {
+      const submission: PendingSubmission = {
+        ...newItem,
+        status: 'pending',
+        submittedAt: new Date().toISOString(),
+      };
+      const updated = [submission, ...prev];
+      savePendingSubmissions(updated);
+      return updated;
+    });
+  };
+
+  // Admin Panel CRUD Handlers
+  const handleAddAdminLink = (item: LinkItem) => {
+    setAdminLinks((prev) => {
+      const updated = [item, ...prev];
+      saveAdminLinks(updated);
+      return updated;
+    });
+  };
+
+  const handleUpdateAdminItem = (itemId: string, patch: Partial<LinkItem>) => {
+    const isAdminCreated = adminLinks.some((l) => l.id === itemId);
+    if (isAdminCreated) {
+      setAdminLinks((prev) => {
+        const updated = prev.map((l) => (l.id === itemId ? { ...l, ...patch } : l));
+        saveAdminLinks(updated);
+        return updated;
+      });
+    } else {
+      setItemEdits((prev) => {
+        const updated = { ...prev, [itemId]: { ...(prev[itemId] || {}), ...patch } };
+        saveItemEdits(updated);
+        return updated;
+      });
+    }
+  };
+
+  const handleToggleStarAdminItem = (itemId: string, nextStarred: boolean) => {
+    setStarredOverrides((prev) => {
+      const updated = { ...prev, [itemId]: nextStarred };
+      saveStarredOverrides(updated);
+      return updated;
+    });
+  };
+
+  const handleHideOrDeleteItem = (itemId: string) => {
+    if (adminLinks.some((l) => l.id === itemId)) {
+      setAdminLinks((prev) => {
+        const updated = prev.filter((l) => l.id !== itemId);
+        saveAdminLinks(updated);
+        return updated;
+      });
+    } else {
+      setHiddenIds((prev) => {
+        if (prev.includes(itemId)) return prev;
+        const updated = [...prev, itemId];
+        saveHiddenLinkIds(updated);
+        return updated;
+      });
+    }
+  };
+
+  const handleRestoreHiddenItem = (itemId: string) => {
+    setHiddenIds((prev) => {
+      const updated = prev.filter((id) => id !== itemId);
+      saveHiddenLinkIds(updated);
+      return updated;
+    });
+  };
+
+  const handleApproveSubmission = (submissionId: string) => {
+    const sub = pendingSubmissions.find((s) => s.id === submissionId);
+    if (!sub) return;
+    const approvedItem: LinkItem = {
+      ...sub,
+      id: `admin-live-${Date.now()}`,
+      badge: '✅ Approved Live',
+      isStarred: true,
+    };
+    handleAddAdminLink(approvedItem);
+    setPendingSubmissions((prev) => {
+      const updated = prev.map((s) =>
+        s.id === submissionId ? { ...s, status: 'approved' as const } : s
+      );
+      savePendingSubmissions(updated);
+      return updated;
+    });
+  };
+
+  const handleRejectSubmission = (submissionId: string) => {
+    setPendingSubmissions((prev) => {
+      const updated = prev.map((s) =>
+        s.id === submissionId ? { ...s, status: 'rejected' as const } : s
+      );
+      savePendingSubmissions(updated);
+      return updated;
+    });
+  };
+
+  const handleImportManifest = (manifest: AdminLiveManifest) => {
+    setAdminLinks(manifest.links || []);
+    saveAdminLinks(manifest.links || []);
+    setHiddenIds(manifest.hiddenIds || []);
+    saveHiddenLinkIds(manifest.hiddenIds || []);
+    setStarredOverrides(manifest.starredOverrides || {});
+    saveStarredOverrides(manifest.starredOverrides || {});
+    setItemEdits(manifest.itemEdits || {});
+    saveItemEdits(manifest.itemEdits || {});
   };
 
   // Filter & Search State
@@ -363,6 +549,9 @@ function MainAppContent() {
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
   const [isThemeSwitcherOpen, setIsThemeSwitcherOpen] = useState(false);
   const [isHealthAuditOpen, setIsHealthAuditOpen] = useState(false);
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(
+    () => window.location.hash.replace('#', '') === 'admin'
+  );
   const [isSeoStudioOpen, setIsSeoStudioOpen] = useState(false);
   const [isMarkdownEditorOpen, setIsMarkdownEditorOpen] = useState(false);
   const [targetMarkdownFileId, setTargetMarkdownFileId] = useState('streaming.md');
@@ -516,11 +705,15 @@ function MainAppContent() {
         onOpenBookmarks={() => setIsBookmarksOpen(true)}
         onOpenLinkHealthAudit={() => setIsHealthAuditOpen(true)}
         onOpenGitHubSyncModal={() => setIsGitHubSyncOpen(true)}
+        onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
         onOpenSeoStudio={() => setIsSeoStudioOpen(true)}
         onOpenMarkdownEditor={handleOpenMarkdownEditor}
         isSyncing={syncState.isSyncing}
         isPollingEnabled={isPollingEnabled}
         liveReposCount={syncedRepoItems.length}
+        pendingAdminCount={
+          pendingSubmissions.filter((s) => s.status === 'pending').length + getBrokenReports().length
+        }
         bookmarkedCount={bookmarkedItems.length}
         mobileMenuOpen={mobileMenuOpen}
         setMobileMenuOpen={setMobileMenuOpen}
@@ -989,6 +1182,35 @@ function MainAppContent() {
         onToggleAutoSyncRepos={toggleAutoSyncRepos}
         onToggleOnlyWithHomepage={toggleOnlyWithHomepage}
         categories={categories}
+      />
+
+      {/* Admin Control Panel & Live Links Manager */}
+      <AdminPanelModal
+        isOpen={isAdminPanelOpen}
+        onClose={() => {
+          setIsAdminPanelOpen(false);
+          if (window.location.hash === '#admin') {
+            window.location.hash = activeCategory.slug || 'home';
+          }
+        }}
+        categories={categories}
+        adminLinks={adminLinks}
+        hiddenIds={hiddenIds}
+        pendingSubmissions={pendingSubmissions}
+        liveReposCount={syncedRepoItems.length}
+        repoUsername={repoUsername}
+        onAddAdminLink={handleAddAdminLink}
+        onUpdateItem={handleUpdateAdminItem}
+        onToggleStarItem={handleToggleStarAdminItem}
+        onHideOrDeleteItem={handleHideOrDeleteItem}
+        onRestoreHiddenItem={handleRestoreHiddenItem}
+        onApproveSubmission={handleApproveSubmission}
+        onRejectSubmission={handleRejectSubmission}
+        onImportManifest={handleImportManifest}
+        onOpenGitHubSyncModal={() => {
+          setIsAdminPanelOpen(false);
+          setIsGitHubSyncOpen(true);
+        }}
       />
 
       {/* Markdown Studio & Document Editor Modal */}

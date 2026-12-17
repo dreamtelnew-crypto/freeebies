@@ -91,12 +91,12 @@ export const ContributeModal: React.FC<ContributeModalProps> = ({
   const handleOpenGithubIssue = () => {
     const issueTitle = encodeURIComponent(`[Resource Submission]: ${title || 'New Link'}`);
     const issueBody = encodeURIComponent(generatedMarkdown);
-    window.open(`https://github.com/steveyout/Freebies/issues/new?title=${issueTitle}&body=${issueBody}`, '_blank');
+    window.open(`https://github.com/dreamtelnew-crypto/freeebies/issues/new?title=${issueTitle}&body=${issueBody}`, '_blank');
   };
 
   // Open GitHub Pull Requests
   const handleOpenGithubPr = () => {
-    window.open('https://github.com/steveyout/Freebies/pulls', '_blank');
+    window.open('https://github.com/dreamtelnew-crypto/freeebies/pulls', '_blank');
   };
 
   // Submit & Test Live in React State

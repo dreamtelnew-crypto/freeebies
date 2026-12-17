@@ -13,7 +13,8 @@ import {
   Palette,
   Activity,
   Globe,
-  FileText
+  FileText,
+  Shield
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTheme } from '../context/ThemeContext';
@@ -30,11 +31,13 @@ interface HeaderProps {
   onOpenThemeSwitcher?: () => void;
   onOpenLinkHealthAudit?: () => void;
   onOpenGitHubSyncModal?: () => void;
+  onOpenAdminPanel?: () => void;
   onOpenSeoStudio?: () => void;
   onOpenMarkdownEditor?: (fileId?: string) => void;
   isSyncing?: boolean;
   isPollingEnabled?: boolean;
   liveReposCount?: number;
+  pendingAdminCount?: number;
   bookmarkedCount: number;
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (val: boolean) => void;
@@ -50,11 +53,13 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenThemeSwitcher,
   onOpenLinkHealthAudit,
   onOpenGitHubSyncModal,
+  onOpenAdminPanel,
   onOpenSeoStudio,
   onOpenMarkdownEditor,
   isSyncing = false,
   isPollingEnabled = true,
   liveReposCount = 0,
+  pendingAdminCount = 0,
   bookmarkedCount,
   mobileMenuOpen,
   setMobileMenuOpen,
@@ -138,7 +143,27 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Action Navigation Buttons */}
           <div className="hidden lg:flex items-center gap-3">
             
-            {onOpenLinkHealthAudit && (
+            {onOpenAdminPanel && (
+            <button
+              onClick={() => {
+                onOpenAdminPanel();
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center justify-between p-2 rounded-xl text-xs font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900"
+            >
+              <span className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-rose-500" />
+                <span>Admin Panel &amp; Live Links</span>
+              </span>
+              {pendingAdminCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px]">
+                  {pendingAdminCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {onOpenLinkHealthAudit && (
               <button
                 onClick={onOpenLinkHealthAudit}
                 id="header-health-audit-btn"
@@ -221,6 +246,23 @@ export const Header: React.FC<HeaderProps> = ({
               <Github className="w-3.5 h-3.5 text-slate-700 dark:text-zinc-300" />
               <span>Source Code</span>
             </button>
+
+            {onOpenAdminPanel && (
+              <button
+                onClick={onOpenAdminPanel}
+                id="header-admin-panel-btn"
+                className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/80 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700/80 transition-colors"
+                title="Open Admin Panel & Live Links Manager (#admin)"
+              >
+                <Shield className="w-3.5 h-3.5 text-rose-500" />
+                <span>Admin</span>
+                {pendingAdminCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white font-mono text-[10px] font-bold">
+                    {pendingAdminCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             <button
               onClick={onOpenContribute}
@@ -352,6 +394,26 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <FileText className="w-4 h-4 text-rose-500" />
               <span>Markdown Studio (.md Editor)</span>
+            </button>
+          )}
+
+          {onOpenAdminPanel && (
+            <button
+              onClick={() => {
+                onOpenAdminPanel();
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center justify-between p-2 rounded-xl text-xs font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900"
+            >
+              <span className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-rose-500" />
+                <span>Admin Panel &amp; Live Links</span>
+              </span>
+              {pendingAdminCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px]">
+                  {pendingAdminCount}
+                </span>
+              )}
             </button>
           )}
 
