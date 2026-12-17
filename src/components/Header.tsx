@@ -34,6 +34,7 @@ interface HeaderProps {
   onOpenMarkdownEditor?: (fileId?: string) => void;
   isSyncing?: boolean;
   isPollingEnabled?: boolean;
+  liveReposCount?: number;
   bookmarkedCount: number;
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (val: boolean) => void;
@@ -53,6 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenMarkdownEditor,
   isSyncing = false,
   isPollingEnabled = true,
+  liveReposCount = 0,
   bookmarkedCount,
   mobileMenuOpen,
   setMobileMenuOpen,
@@ -167,6 +169,11 @@ export const Header: React.FC<HeaderProps> = ({
                   <span className={`relative inline-flex rounded-full h-2 w-2 ${isPollingEnabled ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
                 </span>
                 <span className="hidden xl:inline">Live Poller</span>
+                {liveReposCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white font-mono text-[10px] font-bold">
+                    {liveReposCount}
+                  </span>
+                )}
                 <Activity className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-emerald-500' : 'text-emerald-600 dark:text-emerald-400'}`} />
               </button>
             )}

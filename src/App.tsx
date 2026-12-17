@@ -55,15 +55,25 @@ function MainAppContent() {
   const {
     syncState,
     remotePrItems,
+    syncedRepoItems,
+    repoUsername,
+    autoSyncRepos,
+    onlyWithHomepage,
     isPollingEnabled,
     pollingInterval,
     fetchGitHubRawData,
     togglePolling,
     changeInterval,
+    updateRepoUsername,
+    toggleAutoSyncRepos,
+    toggleOnlyWithHomepage,
     simulateGitHubPrMerge,
-  } = useGitHubDataPoller((count, newItems) => {
+  } = useGitHubDataPoller((count, newItems, sourceLabel) => {
     if (newItems.length > 0) {
-      showToast(`GitHub Poller: Synced ${count} new merged PR resource(s)!`, 'success');
+      showToast(
+        `GitHub Live Sync: Added ${count} link(s) from ${sourceLabel || 'GitHub'}!`,
+        'success'
+      );
     }
   });
 
@@ -80,10 +90,11 @@ function MainAppContent() {
   // Track version to trigger re-renders when markdown files are edited
   const [markdownVersion, setMarkdownVersion] = useState<number>(0);
 
-  // Combine static FMHY categories with parsed repository markdown files (data/*.md), remote PR items, and user contributions
+  // Combine static FMHY categories with parsed repository markdown files (data/*.md), live GitHub repos, remote PR items, and user contributions
   const categories: Category[] = useMemo(() => {
     const storedMarkdown = getStoredMarkdownFiles();
-    const allCustomItems = [...remotePrItems, ...userContribs];
+    const allCustomItems = [...remotePrItems, ...syncedRepoItems, ...userContribs];
+    const normalizeUrl = (url: string) => url.trim().replace(/\/+$/, '').toLowerCase();
 
     return FMHY_CATEGORIES.map((cat) => {
       // Check if there is a corresponding repository markdown file in data/*.md
@@ -125,13 +136,28 @@ function MainAppContent() {
         };
       }
 
-      const updatedSubcategories = baseSubcategories.map((sub) => {
-        const subItems = catItems.filter((item) => item.subcategory === sub.id);
+      const updatedSubcategories = baseSubcategories.map((sub, subIdx) => {
+        const subItems = catItems.filter((item) => {
+          if (item.subcategory === sub.id) return true;
+          if (subIdx === 0 && !baseSubcategories.some((s) => s.id === item.subcategory)) {
+            return true;
+          }
+          return false;
+        });
         if (subItems.length === 0) return sub;
-        
-        // Remove duplicates by ID
+
+        // Remove duplicates by ID or normalized URL
         const existingIds = new Set(sub.items.map((i) => i.id));
-        const uniqueNewItems = subItems.filter((i) => !existingIds.has(i.id));
+        const existingUrls = new Set(sub.items.map((i) => normalizeUrl(i.url)));
+        const uniqueNewItems: LinkItem[] = [];
+        subItems.forEach((i) => {
+          const normUrl = normalizeUrl(i.url);
+          if (!existingIds.has(i.id) && !existingUrls.has(normUrl)) {
+            existingIds.add(i.id);
+            existingUrls.add(normUrl);
+            uniqueNewItems.push(i);
+          }
+        });
 
         return {
           ...sub,
@@ -144,7 +170,7 @@ function MainAppContent() {
         subcategories: updatedSubcategories
       };
     });
-  }, [userContribs, remotePrItems, markdownVersion]);
+  }, [userContribs, remotePrItems, syncedRepoItems, markdownVersion]);
 
   const allCategories = useMemo(() => {
     return [HOME_CATEGORY, ...categories];
@@ -494,6 +520,7 @@ function MainAppContent() {
         onOpenMarkdownEditor={handleOpenMarkdownEditor}
         isSyncing={syncState.isSyncing}
         isPollingEnabled={isPollingEnabled}
+        liveReposCount={syncedRepoItems.length}
         bookmarkedCount={bookmarkedItems.length}
         mobileMenuOpen={mobileMenuOpen}
         setMobileMenuOpen={setMobileMenuOpen}
@@ -949,11 +976,18 @@ function MainAppContent() {
         syncState={syncState}
         pollingInterval={pollingInterval}
         isPollingEnabled={isPollingEnabled}
-        onTriggerSync={() => fetchGitHubRawData(true)}
+        onTriggerSync={() => fetchGitHubRawData(true, { forceRepoSync: true })}
         onTogglePolling={togglePolling}
         onChangeInterval={changeInterval}
         onSimulatePrMerge={simulateGitHubPrMerge}
         remotePrItems={remotePrItems}
+        syncedRepoItems={syncedRepoItems}
+        repoUsername={repoUsername}
+        autoSyncRepos={autoSyncRepos}
+        onlyWithHomepage={onlyWithHomepage}
+        onUpdateRepoUsername={updateRepoUsername}
+        onToggleAutoSyncRepos={toggleAutoSyncRepos}
+        onToggleOnlyWithHomepage={toggleOnlyWithHomepage}
         categories={categories}
       />
 
