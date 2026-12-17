@@ -22,6 +22,7 @@ import { ReportBrokenModal } from './components/ReportBrokenModal';
 import { LinkHealthAuditModal } from './components/LinkHealthAuditModal';
 import { GitHubSyncModal } from './components/GitHubSyncModal';
 import { AdminPanelModal } from './components/AdminPanelModal';
+import { HiddenVaultModal } from './components/HiddenVaultModal';
 import { MarkdownEditorModal } from './components/MarkdownEditorModal';
 import { CategoryResourceDistributionChart } from './components/CategoryResourceDistributionChart';
 import { useGitHubDataPoller } from './hooks/useGitHubDataPoller';
@@ -214,7 +215,7 @@ function MainAppContent() {
         return {
           ...sub,
           items: [...uniqueNewItems, ...sub.items]
-            .filter((item) => !mergedHidden.has(item.id))
+            .filter((item) => !mergedHidden.has(item.id) && !item.nsfw)
             .map((item) => {
               const editPatch = mergedEdits[item.id];
               const overrideStar = mergedStarred[item.id];
@@ -265,12 +266,16 @@ function MainAppContent() {
 
   const isHome = activeCategoryId === 'home';
 
-  // Listen to window hash changes
+  // Listen to window hash changes & secret Ctrl+Shift+V shortcut for Hidden Vault
   useEffect(() => {
     const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '');
+      const hash = window.location.hash.replace('#', '').toLowerCase();
       if (hash === 'admin') {
         setIsAdminPanelOpen(true);
+        return;
+      }
+      if (hash === 'vault' || hash === '18+' || hash === 'nsfw') {
+        setIsHiddenVaultOpen(true);
         return;
       }
       const found = allCategories.find((c) => c.slug === hash || c.id === hash);
@@ -280,8 +285,19 @@ function MainAppContent() {
       }
     };
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        setIsHiddenVaultOpen((prev) => !prev);
+      }
+    };
+
     window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [allCategories]);
 
   const [collapsedSubcategoryIds, setCollapsedSubcategoryIds] = useState<Set<string>>(new Set());
@@ -550,8 +566,12 @@ function MainAppContent() {
   const [isThemeSwitcherOpen, setIsThemeSwitcherOpen] = useState(false);
   const [isHealthAuditOpen, setIsHealthAuditOpen] = useState(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(
-    () => window.location.hash.replace('#', '') === 'admin'
+    () => window.location.hash.replace('#', '').toLowerCase() === 'admin'
   );
+  const [isHiddenVaultOpen, setIsHiddenVaultOpen] = useState<boolean>(() => {
+    const hash = window.location.hash.replace('#', '').toLowerCase();
+    return hash === 'vault' || hash === '18+' || hash === 'nsfw';
+  });
   const [isSeoStudioOpen, setIsSeoStudioOpen] = useState(false);
   const [isMarkdownEditorOpen, setIsMarkdownEditorOpen] = useState(false);
   const [targetMarkdownFileId, setTargetMarkdownFileId] = useState('streaming.md');
@@ -706,6 +726,7 @@ function MainAppContent() {
         onOpenLinkHealthAudit={() => setIsHealthAuditOpen(true)}
         onOpenGitHubSyncModal={() => setIsGitHubSyncOpen(true)}
         onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
+        onOpenHiddenVault={() => setIsHiddenVaultOpen(true)}
         onOpenSeoStudio={() => setIsSeoStudioOpen(true)}
         onOpenMarkdownEditor={handleOpenMarkdownEditor}
         isSyncing={syncState.isSyncing}
@@ -1210,6 +1231,22 @@ function MainAppContent() {
         onOpenGitHubSyncModal={() => {
           setIsAdminPanelOpen(false);
           setIsGitHubSyncOpen(true);
+        }}
+        onOpenHiddenVault={() => {
+          setIsAdminPanelOpen(false);
+          setIsHiddenVaultOpen(true);
+        }}
+      />
+
+      {/* Hidden 18+ Adult Links Vault (unlisted from public UI) */}
+      <HiddenVaultModal
+        isOpen={isHiddenVaultOpen}
+        onClose={() => {
+          setIsHiddenVaultOpen(false);
+          const hash = window.location.hash.replace('#', '').toLowerCase();
+          if (hash === 'vault' || hash === '18+' || hash === 'nsfw') {
+            window.location.hash = activeCategory.slug || 'home';
+          }
         }}
       />
 

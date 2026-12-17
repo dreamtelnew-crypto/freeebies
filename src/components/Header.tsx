@@ -32,6 +32,7 @@ interface HeaderProps {
   onOpenLinkHealthAudit?: () => void;
   onOpenGitHubSyncModal?: () => void;
   onOpenAdminPanel?: () => void;
+  onOpenHiddenVault?: () => void;
   onOpenSeoStudio?: () => void;
   onOpenMarkdownEditor?: (fileId?: string) => void;
   isSyncing?: boolean;
@@ -54,6 +55,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenLinkHealthAudit,
   onOpenGitHubSyncModal,
   onOpenAdminPanel,
+  onOpenHiddenVault,
   onOpenSeoStudio,
   onOpenMarkdownEditor,
   isSyncing = false,
@@ -67,6 +69,22 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { darkMode, toggleDarkMode, config } = useTheme();
   const [reportsCount, setReportsCount] = useState(() => getBrokenReports().length);
+  const logoClickCountRef = React.useRef(0);
+  const logoClickTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleLogoSecretTrigger = () => {
+    if (!onOpenHiddenVault) return;
+    logoClickCountRef.current += 1;
+    if (logoClickTimerRef.current) clearTimeout(logoClickTimerRef.current);
+    if (logoClickCountRef.current >= 5) {
+      logoClickCountRef.current = 0;
+      onOpenHiddenVault();
+      return;
+    }
+    logoClickTimerRef.current = setTimeout(() => {
+      logoClickCountRef.current = 0;
+    }, 2000);
+  };
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -86,6 +104,7 @@ export const Header: React.FC<HeaderProps> = ({
             <a 
               href="#" 
               id="header-logo-link"
+              onClick={handleLogoSecretTrigger}
               className="flex items-center gap-2.5 group focus:outline-none"
             >
               <motion.div 
@@ -141,27 +160,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Action Navigation Buttons */}
-          <div className="hidden lg:flex items-center gap-3">
-            
-            {onOpenAdminPanel && (
-            <button
-              onClick={() => {
-                onOpenAdminPanel();
-                setMobileMenuOpen(false);
-              }}
-              className="w-full flex items-center justify-between p-2 rounded-xl text-xs font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900"
-            >
-              <span className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-rose-500" />
-                <span>Admin Panel &amp; Live Links</span>
-              </span>
-              {pendingAdminCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px]">
-                  {pendingAdminCount}
-                </span>
-              )}
-            </button>
-          )}
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
 
           {onOpenLinkHealthAudit && (
               <button

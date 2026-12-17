@@ -70,6 +70,7 @@ interface AdminPanelModalProps {
   onRejectSubmission: (submissionId: string) => void;
   onImportManifest: (manifest: AdminLiveManifest) => void;
   onOpenGitHubSyncModal: () => void;
+  onOpenHiddenVault?: () => void;
 }
 
 function normalizeUrlInput(raw: string): string {
@@ -96,6 +97,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onRejectSubmission,
   onImportManifest,
   onOpenGitHubSyncModal,
+  onOpenHiddenVault,
 }) => {
   const { showToast } = useToast();
 
@@ -1174,17 +1176,28 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       </div>
                     </form>
 
-                    <div className="pt-2 border-t border-slate-200 dark:border-zinc-800 flex items-center justify-between">
+                    <div className="pt-2 border-t border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-xs font-mono text-slate-600 dark:text-zinc-400">
                         Source: @{repoUsername} ({liveReposCount} repos)
                       </span>
-                      <button
-                        type="button"
-                        onClick={onOpenGitHubSyncModal}
-                        className="px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 text-xs font-mono font-bold"
-                      >
-                        Configure Sync
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {onOpenHiddenVault && (
+                          <button
+                            type="button"
+                            onClick={onOpenHiddenVault}
+                            className="px-2.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 text-xs font-mono font-bold"
+                          >
+                            18+ Hidden Vault
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={onOpenGitHubSyncModal}
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 text-xs font-mono font-bold"
+                        >
+                          Configure Sync
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
